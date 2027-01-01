@@ -1,0 +1,1443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Split Expense Calculator</title>
+  <!-- Load Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f8fafc;
+    }
+
+    /* Smooth custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    /* Hide scrollbar on mobile horizontal tab bar */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Tab panel fade-in animation */
+    @keyframes tabFadeIn {
+      from {
+        opacity: 0;
+        transform: translateY(6px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    .tab-panel {
+      animation: tabFadeIn 0.22s ease-out;
+    }
+
+    /* Print styling for clean exported PDF / Print reports */
+    @media print {
+      .no-print {
+        display: none !important;
+      }
+      body {
+        background: #ffffff !important;
+      }
+      .tab-panel {
+        display: block !important;
+        margin-bottom: 1.5rem;
+      }
+      .print-shadow-none {
+        box-shadow: none !important;
+        border: 1px solid #e2e8f0 !important;
+      }
+    }
+  </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+  <!-- Toast Notification Banner (No alert/confirm used) -->
+  <div
+    id="toast"
+    class="fixed bottom-5 right-5 z-50 hidden transform transition-all duration-300 translate-y-2 opacity-0 no-print"
+    role="status"
+    aria-live="polite"
+  >
+    <div id="toastInner" class="flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg text-sm font-medium text-white bg-slate-900">
+      <span id="toastIcon"></span>
+      <span id="toastMessage">Notification</span>
+    </div>
+  </div>
+
+  <!-- Custom Confirm Modal (For Clear All) -->
+  <div
+    id="confirmModal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 no-print"
+  >
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 border border-slate-100">
+      <div class="flex items-center gap-3 mb-3">
+        <div class="w-10 h-10 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M5.07 19h13.86c1.54 0 2.5-1.67 1.73-3L13.73 4c-.77-1.33-2.69-1.33-3.46 0L3.34 16c-.77 1.33.19 3 1.73 3z" />
+          </svg>
+        </div>
+        <h3 class="text-lg font-bold text-slate-900">Clear All Expenses?</h3>
+      </div>
+      <p class="text-sm text-slate-600 mb-6">
+        This will permanently remove all recorded expenses and reset your settlement plan. This action cannot be undone.
+      </p>
+      <div class="flex justify-end gap-2">
+        <button
+          type="button"
+          id="cancelClearBtn"
+          class="px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          id="confirmClearBtn"
+          class="px-4 py-2 text-sm font-medium text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition shadow-sm"
+        >
+          Yes, Clear All
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Header + Navigation Tabs -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
+      <!-- Top Row: Brand & Global Actions -->
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-200 shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-xl font-extrabold tracking-tight text-slate-900">Split Expense Calculator</h1>
+            <p class="text-xs text-slate-500">Organize shared bills, track balances &amp; settle up</p>
+          </div>
+        </div>
+
+        <!-- Currency Selector & Header Controls -->
+        <div class="flex flex-wrap items-center gap-2 no-print">
+          <div class="flex items-center bg-slate-100 rounded-xl px-3 py-1.5 border border-slate-200">
+            <label for="currencySelect" class="text-xs font-medium text-slate-500 mr-2">Currency:</label>
+            <select
+              id="currencySelect"
+              class="bg-transparent text-xs font-bold text-slate-800 focus:outline-none cursor-pointer"
+            >
+              <option value="₹">₹ (INR)</option>
+              <option value="$">$ (USD)</option>
+              <option value="€">€ (EUR)</option>
+              <option value="£">£ (GBP)</option>
+            </select>
+          </div>
+
+          <button
+            type="button"
+            id="loadSampleHeaderBtn"
+            class="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-100 rounded-xl transition"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+            Sample Data
+          </button>
+        </div>
+      </div>
+
+      <!-- Dedicated Tab Bar Navigation -->
+      <nav aria-label="Tabs" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mb-px no-print">
+        <button
+          type="button"
+          data-tab="overview"
+          class="tab-btn inline-flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 border-indigo-600 text-indigo-600 whitespace-nowrap transition"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+          </svg>
+          Overview
+        </button>
+
+        <button
+          type="button"
+          data-tab="add"
+          class="tab-btn inline-flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 whitespace-nowrap transition"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+          </svg>
+          Add Expense
+        </button>
+
+        <button
+          type="button"
+          data-tab="expenses"
+          class="tab-btn inline-flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 whitespace-nowrap transition"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
+          </svg>
+          Expenses List
+          <span id="tabExpenseBadge" class="ml-1 px-2 py-0.5 text-[11px] font-bold rounded-full bg-slate-100 text-slate-600">0</span>
+        </button>
+
+        <button
+          type="button"
+          data-tab="balances"
+          class="tab-btn inline-flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 whitespace-nowrap transition"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          Balances
+        </button>
+
+        <button
+          type="button"
+          data-tab="settlements"
+          class="tab-btn inline-flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 hover:border-slate-300 whitespace-nowrap transition"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+          </svg>
+          Who Owes Whom
+          <span id="tabSettlementBadge" class="ml-1 px-2 py-0.5 text-[11px] font-bold rounded-full bg-emerald-50 text-emerald-700 hidden">0</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 flex-1">
+
+    <!-- ========================================================= -->
+    <!-- TAB 1: SUMMARY / OVERVIEW                                 -->
+    <!-- ========================================================= -->
+    <section id="tab-overview" class="tab-panel space-y-6">
+      <!-- Welcome / Quick Nav Banner -->
+      <div class="bg-gradient-to-r from-indigo-600 to-violet-600 rounded-2xl p-6 text-white shadow-lg shadow-indigo-100 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+          <h2 class="text-xl font-extrabold">Group Expense Overview</h2>
+          <p class="text-indigo-100 text-sm mt-1">
+            Switch between tabs above to add expenses, inspect history, view individual balances, or print your settlement plan.
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-2 no-print">
+          <button
+            type="button"
+            data-goto-tab="add"
+            class="px-4 py-2 bg-white text-indigo-700 font-semibold text-xs sm:text-sm rounded-xl shadow-sm hover:bg-indigo-50 transition"
+          >
+            + Add Expense
+          </button>
+          <button
+            type="button"
+            data-goto-tab="settlements"
+            class="px-4 py-2 bg-indigo-500/40 text-white border border-white/25 font-semibold text-xs sm:text-sm rounded-xl hover:bg-indigo-500/60 transition"
+          >
+            View Settlement Plan
+          </button>
+        </div>
+      </div>
+
+      <!-- KPI Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm print-shadow-none flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Expenses</p>
+            <p id="ovTotalExpenses" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">₹0.00</p>
+            <p id="ovExpenseCount" class="text-xs text-slate-400 mt-1">0 entries recorded</p>
+          </div>
+          <div class="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm print-shadow-none flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Participants</p>
+            <p id="ovParticipants" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">0</p>
+            <p id="ovParticipantNames" class="text-xs text-slate-400 mt-1 truncate max-w-[190px]">No participants yet</p>
+          </div>
+          <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm print-shadow-none flex items-center justify-between">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Equal Share / Person</p>
+            <p id="ovSharePerPerson" class="text-2xl sm:text-3xl font-extrabold text-indigo-600 mt-1">₹0.00</p>
+            <p class="text-xs text-slate-400 mt-1">Auto-divided equally</p>
+          </div>
+          <div class="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- Two Column Overview: Category Breakdown & Recent Activity -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Category Breakdown -->
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm print-shadow-none overflow-hidden">
+          <div class="px-6 py-4 border-b border-slate-100 bg-slate-50/60 flex items-center justify-between">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Breakdown by Category</h3>
+              <p class="text-xs text-slate-500">Percentage of total spending per description</p>
+            </div>
+          </div>
+          <div id="categoryBreakdown" class="p-6 space-y-4">
+            <!-- Populated via JS -->
+          </div>
+        </div>
+
+        <!-- Recent Activity -->
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm print-shadow-none overflow-hidden">
+          <div class="px-6 py-4 border-b border-slate-100 bg-slate-50/60 flex items-center justify-between">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">Recent Activity</h3>
+              <p class="text-xs text-slate-500">Latest expenses added to the group</p>
+            </div>
+            <button
+              type="button"
+              data-goto-tab="expenses"
+              class="text-xs font-semibold text-indigo-600 hover:underline no-print"
+            >
+              View All →
+            </button>
+          </div>
+          <div id="recentActivityList" class="divide-y divide-slate-100">
+            <!-- Populated via JS -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TAB 2: ADD EXPENSE                                        -->
+    <!-- ========================================================= -->
+    <section id="tab-add" class="tab-panel hidden no-print">
+      <div class="max-w-2xl mx-auto">
+        <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-6 sm:p-8">
+          <div class="flex items-center justify-between mb-6">
+            <div>
+              <h2 class="text-lg font-extrabold text-slate-900">Add New Expense</h2>
+              <p class="text-xs text-slate-500 mt-0.5">All fields marked with <span class="text-rose-500 font-bold">*</span> are required.</p>
+            </div>
+            <span class="text-xs font-semibold px-3 py-1 rounded-full bg-indigo-50 text-indigo-600">Equal Split</span>
+          </div>
+
+          <form id="expenseForm" novalidate class="space-y-5">
+            <!-- Person Name (Who Paid) * -->
+            <div>
+              <label for="personName" class="block text-xs font-bold text-slate-700 mb-1.5">
+                Person Name (Who Paid) <span class="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                id="personName"
+                list="participantDatalist"
+                placeholder="e.g., Rahul, Priya, Amit"
+                autocomplete="off"
+                class="w-full px-4 py-3 text-sm rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition"
+              />
+              <datalist id="participantDatalist"></datalist>
+              <p id="errName" class="hidden text-xs font-medium text-rose-600 mt-1.5">Please enter who paid for this expense.</p>
+              <!-- Quick-select chips for previously entered names -->
+              <div id="quickNameChips" class="flex flex-wrap gap-1.5 mt-2.5"></div>
+            </div>
+
+            <!-- Date * -->
+            <div>
+              <label for="expenseDate" class="block text-xs font-bold text-slate-700 mb-1.5">
+                Date <span class="text-rose-500">*</span>
+              </label>
+              <input
+                type="date"
+                id="expenseDate"
+                class="w-full px-4 py-3 text-sm rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition"
+              />
+              <p id="errDate" class="hidden text-xs font-medium text-rose-600 mt-1.5">Please select a valid date.</p>
+            </div>
+
+            <!-- Description / Category * -->
+            <div>
+              <label for="expenseDesc" class="block text-xs font-bold text-slate-700 mb-1.5">
+                Description / Category <span class="text-rose-500">*</span>
+              </label>
+              <input
+                type="text"
+                id="expenseDesc"
+                placeholder="e.g., Food, Travel, Stay, Bills"
+                class="w-full px-4 py-3 text-sm rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition"
+              />
+              <p id="errDesc" class="hidden text-xs font-medium text-rose-600 mt-1.5">Please enter a description or choose a category.</p>
+              <!-- Quick Category Chips -->
+              <div id="quickCategoryChips" class="flex flex-wrap gap-1.5 mt-2.5">
+                <button type="button" data-category="Food" class="quick-cat-btn text-xs font-medium px-3 py-1.5 rounded-full bg-slate-100 hover:bg-indigo-100 hover:text-indigo-700 text-slate-600 transition">Food</button>
+                <button type="button" data-category="Travel" class="quick-cat-btn text-xs font-medium px-3 py-1.5 rounded-full bg-slate-100 hover:bg-indigo-100 hover:text-indigo-700 text-slate-600 transition">Travel</button>
+                <button type="button" data-category="Stay" class="quick-cat-btn text-xs font-medium px-3 py-1.5 rounded-full bg-slate-100 hover:bg-indigo-100 hover:text-indigo-700 text-slate-600 transition">Stay</button>
+                <button type="button" data-category="Bills" class="quick-cat-btn text-xs font-medium px-3 py-1.5 rounded-full bg-slate-100 hover:bg-indigo-100 hover:text-indigo-700 text-slate-600 transition">Bills</button>
+                <button type="button" data-category="Shopping" class="quick-cat-btn text-xs font-medium px-3 py-1.5 rounded-full bg-slate-100 hover:bg-indigo-100 hover:text-indigo-700 text-slate-600 transition">Shopping</button>
+                <button type="button" data-category="Other" class="quick-cat-btn text-xs font-medium px-3 py-1.5 rounded-full bg-slate-100 hover:bg-indigo-100 hover:text-indigo-700 text-slate-600 transition">Other</button>
+              </div>
+            </div>
+
+            <!-- Amount (₹) * -->
+            <div>
+              <label for="expenseAmount" class="block text-xs font-bold text-slate-700 mb-1.5">
+                Amount (<span id="formCurrencySymbol">₹</span>) <span class="text-rose-500">*</span>
+              </label>
+              <div class="relative">
+                <span
+                  id="inputCurrencyPrefix"
+                  class="absolute left-4 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400"
+                >₹</span>
+                <input
+                  type="number"
+                  id="expenseAmount"
+                  step="0.01"
+                  min="0.01"
+                  placeholder="0.00"
+                  class="w-full pl-9 pr-4 py-3 text-sm font-semibold rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition"
+                />
+              </div>
+              <p id="errAmount" class="hidden text-xs font-medium text-rose-600 mt-1.5">Please enter an amount greater than 0.</p>
+            </div>
+
+            <div class="pt-2 flex flex-col sm:flex-row gap-3">
+              <button
+                type="submit"
+                class="flex-1 py-3 px-5 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white text-sm font-semibold rounded-xl shadow-md shadow-indigo-200 transition flex items-center justify-center gap-2"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                </svg>
+                Add Expense
+              </button>
+              <button
+                type="button"
+                id="resetFormBtn"
+                class="py-3 px-5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold rounded-xl transition"
+              >
+                Reset Form
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TAB 3: EXPENSES LIST                                      -->
+    <!-- ========================================================= -->
+    <section id="tab-expenses" class="tab-panel hidden space-y-4">
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm print-shadow-none overflow-hidden">
+        <!-- Toolbar: Search, Sort, Export, Clear -->
+        <div class="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/60 flex flex-col md:flex-row md:items-center md:justify-between gap-3 no-print">
+          <div class="flex flex-col sm:flex-row gap-2.5 flex-1">
+            <!-- Search Input -->
+            <div class="relative flex-1 max-w-md">
+              <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+              <input
+                type="text"
+                id="searchInput"
+                placeholder="Search by name, category, or date..."
+                class="w-full pl-9 pr-3.5 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition"
+              />
+            </div>
+
+            <!-- Sort Dropdown -->
+            <select
+              id="sortSelect"
+              class="px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 cursor-pointer"
+            >
+              <option value="newest">Sort: Newest First</option>
+              <option value="oldest">Sort: Oldest First</option>
+              <option value="highest">Sort: Highest Amount</option>
+              <option value="lowest">Sort: Lowest Amount</option>
+            </select>
+          </div>
+
+          <div class="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              id="exportCsvBtn"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl shadow-sm transition"
+            >
+              <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+              Export CSV
+            </button>
+
+            <button
+              type="button"
+              id="clearAllBtn"
+              class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl transition disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+              </svg>
+              Clear All
+            </button>
+          </div>
+        </div>
+
+        <!-- Desktop Table View -->
+        <div class="hidden sm:block overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-500 bg-slate-50/40">
+                <th class="py-3.5 px-6">Date</th>
+                <th class="py-3.5 px-6">Person Name (Who Paid)</th>
+                <th class="py-3.5 px-6">Description / Category</th>
+                <th class="py-3.5 px-6 text-right">Amount (<span id="thCurrencySymbol">₹</span>)</th>
+                <th class="py-3.5 px-4 text-center no-print">Action</th>
+              </tr>
+            </thead>
+            <tbody id="expenseTableBody" class="divide-y divide-slate-100 text-sm">
+              <!-- Populated via JS -->
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Mobile Card List View -->
+        <div id="expenseMobileCards" class="sm:hidden divide-y divide-slate-100">
+          <!-- Populated via JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TAB 4: BALANCES                                           -->
+    <!-- ========================================================= -->
+    <section id="tab-balances" class="tab-panel hidden space-y-6">
+      <!-- KPI Summary Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm print-shadow-none">
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Expenses</p>
+          <p id="balTotalExpenses" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">₹0.00</p>
+        </div>
+        <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm print-shadow-none">
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Number of Participants</p>
+          <p id="balParticipants" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">0</p>
+        </div>
+        <div class="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-sm print-shadow-none">
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Equal Share per Person</p>
+          <p id="balSharePerPerson" class="text-2xl sm:text-3xl font-extrabold text-indigo-600 mt-1">₹0.00</p>
+        </div>
+      </div>
+
+      <!-- Detailed Breakdown Table -->
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm print-shadow-none overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-100 bg-slate-50/60">
+          <h2 class="text-base font-bold text-slate-900">Individual Balances Breakdown</h2>
+          <p class="text-xs text-slate-500">Green badge means they receive money; Red badge means they owe money</p>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-500 bg-slate-50/40">
+                <th class="py-3.5 px-6">Person Name</th>
+                <th class="py-3.5 px-6 text-right">Total Paid</th>
+                <th class="py-3.5 px-6 text-right">Fair Share</th>
+                <th class="py-3.5 px-6 text-right">Net Balance</th>
+                <th class="py-3.5 px-6 text-center">Status</th>
+              </tr>
+            </thead>
+            <tbody id="balancesTableBody" class="divide-y divide-slate-100 text-sm">
+              <!-- Populated via JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TAB 5: WHO OWES WHOM (SETTLEMENT PLAN)                    -->
+    <!-- ========================================================= -->
+    <section id="tab-settlements" class="tab-panel hidden space-y-6">
+      <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm print-shadow-none overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-100 bg-slate-50/60 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Who Owes Whom — Settlement Plan</h2>
+            <p class="text-xs text-slate-500">Simplified minimum transactions needed to settle all group balances</p>
+          </div>
+          <button
+            type="button"
+            id="printBtn"
+            class="no-print inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-xl shadow-sm transition"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
+            </svg>
+            Print Report
+          </button>
+        </div>
+
+        <div id="settlementList" class="p-6">
+          <!-- Populated via JS -->
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="py-5 text-center text-xs text-slate-400 no-print">
+    All data is automatically saved in your browser using LocalStorage.
+  </footer>
+
+  <script>
+    (function () {
+      const initApp = () => {
+      const STORAGE_KEY = 'split_expense_calc_v2';
+      const CURRENCY_KEY = 'split_expense_currency_v2';
+
+      // Application State
+      let expenses = [];
+      let currency = localStorage.getItem(CURRENCY_KEY) || '₹';
+      let activeTab = 'overview';
+
+      // DOM Elements: Tabs
+      const tabBtns = document.querySelectorAll('.tab-btn');
+      const tabPanels = {
+        overview: document.getElementById('tab-overview'),
+        add: document.getElementById('tab-add'),
+        expenses: document.getElementById('tab-expenses'),
+        balances: document.getElementById('tab-balances'),
+        settlements: document.getElementById('tab-settlements'),
+      };
+      const tabExpenseBadge = document.getElementById('tabExpenseBadge');
+      const tabSettlementBadge = document.getElementById('tabSettlementBadge');
+
+      // DOM Elements: Header & Global
+      const currencySelect = document.getElementById('currencySelect');
+      const loadSampleHeaderBtn = document.getElementById('loadSampleHeaderBtn');
+
+      // DOM Elements: Overview
+      const ovTotalExpenses = document.getElementById('ovTotalExpenses');
+      const ovExpenseCount = document.getElementById('ovExpenseCount');
+      const ovParticipants = document.getElementById('ovParticipants');
+      const ovParticipantNames = document.getElementById('ovParticipantNames');
+      const ovSharePerPerson = document.getElementById('ovSharePerPerson');
+      const categoryBreakdown = document.getElementById('categoryBreakdown');
+      const recentActivityList = document.getElementById('recentActivityList');
+
+      // DOM Elements: Add Form
+      const form = document.getElementById('expenseForm');
+      const nameInput = document.getElementById('personName');
+      const dateInput = document.getElementById('expenseDate');
+      const descInput = document.getElementById('expenseDesc');
+      const amountInput = document.getElementById('expenseAmount');
+      const formCurrencySymbol = document.getElementById('formCurrencySymbol');
+      const inputCurrencyPrefix = document.getElementById('inputCurrencyPrefix');
+      const participantDatalist = document.getElementById('participantDatalist');
+      const quickNameChips = document.getElementById('quickNameChips');
+      const quickCategoryChips = document.getElementById('quickCategoryChips');
+      const resetFormBtn = document.getElementById('resetFormBtn');
+
+      const errName = document.getElementById('errName');
+      const errDate = document.getElementById('errDate');
+      const errDesc = document.getElementById('errDesc');
+      const errAmount = document.getElementById('errAmount');
+
+      // DOM Elements: Expenses List
+      const searchInput = document.getElementById('searchInput');
+      const sortSelect = document.getElementById('sortSelect');
+      const exportCsvBtn = document.getElementById('exportCsvBtn');
+      const clearAllBtn = document.getElementById('clearAllBtn');
+      const thCurrencySymbol = document.getElementById('thCurrencySymbol');
+      const expenseTableBody = document.getElementById('expenseTableBody');
+      const expenseMobileCards = document.getElementById('expenseMobileCards');
+
+      // DOM Elements: Balances
+      const balTotalExpenses = document.getElementById('balTotalExpenses');
+      const balParticipants = document.getElementById('balParticipants');
+      const balSharePerPerson = document.getElementById('balSharePerPerson');
+      const balancesTableBody = document.getElementById('balancesTableBody');
+
+      // DOM Elements: Settlements
+      const settlementList = document.getElementById('settlementList');
+      const printBtn = document.getElementById('printBtn');
+
+      // DOM Elements: Modal & Toast
+      const confirmModal = document.getElementById('confirmModal');
+      const cancelClearBtn = document.getElementById('cancelClearBtn');
+      const confirmClearBtn = document.getElementById('confirmClearBtn');
+      const toast = document.getElementById('toast');
+      const toastInner = document.getElementById('toastInner');
+      const toastMessage = document.getElementById('toastMessage');
+      const toastIcon = document.getElementById('toastIcon');
+      let toastTimer = null;
+
+      // Utility: Today's date in YYYY-MM-DD
+      function getTodayISO() {
+        const now = new Date();
+        const year = now.getFullYear();
+        const month = String(now.getMonth() + 1).padStart(2, '0');
+        const day = String(now.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+      }
+
+      // Utility: Escape HTML to prevent XSS
+      function escapeHtml(str) {
+        const div = document.createElement('div');
+        div.textContent = str;
+        return div.innerHTML;
+      }
+
+      // Utility: Format currency
+      function formatMoney(val) {
+        return `${currency}${Number(val).toLocaleString('en-IN', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })}`;
+      }
+
+      // Utility: Format date nicely
+      function formatDate(iso) {
+        if (!iso) return '';
+        const [y, m, d] = iso.split('-').map(Number);
+        const dateObj = new Date(y, m - 1, d);
+        return dateObj.toLocaleDateString('en-IN', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+        });
+      }
+
+      // Toast notification
+      function showToast(message, type = 'success') {
+        clearTimeout(toastTimer);
+        toastMessage.textContent = message;
+
+        if (type === 'success') {
+          toastInner.className =
+            'flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg text-sm font-medium text-white bg-slate-900';
+          toastIcon.textContent = '✓';
+        } else if (type === 'error') {
+          toastInner.className =
+            'flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg text-sm font-medium text-white bg-rose-600';
+          toastIcon.textContent = '!';
+        } else {
+          toastInner.className =
+            'flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg text-sm font-medium text-white bg-indigo-600';
+          toastIcon.textContent = 'i';
+        }
+
+        toast.classList.remove('hidden');
+        requestAnimationFrame(() => {
+          toast.classList.remove('translate-y-2', 'opacity-0');
+        });
+
+        toastTimer = setTimeout(() => {
+          toast.classList.add('translate-y-2', 'opacity-0');
+          setTimeout(() => toast.classList.add('hidden'), 300);
+        }, 2500);
+      }
+
+      // Tab Switching
+      function switchTab(tabName) {
+        if (!tabPanels[tabName]) return;
+        activeTab = tabName;
+
+        Object.entries(tabPanels).forEach(([key, panel]) => {
+          if (key === tabName) {
+            panel.classList.remove('hidden');
+          } else {
+            panel.classList.add('hidden');
+          }
+        });
+
+        tabBtns.forEach((btn) => {
+          const isMatch = btn.getAttribute('data-tab') === tabName;
+          if (isMatch) {
+            btn.classList.add('border-indigo-600', 'text-indigo-600');
+            btn.classList.remove('border-transparent', 'text-slate-500', 'hover:text-slate-800', 'hover:border-slate-300');
+          } else {
+            btn.classList.remove('border-indigo-600', 'text-indigo-600');
+            btn.classList.add('border-transparent', 'text-slate-500', 'hover:text-slate-800', 'hover:border-slate-300');
+          }
+        });
+
+        if (tabName === 'add') {
+          setTimeout(() => nameInput.focus(), 50);
+        }
+      }
+
+      // Load/Save LocalStorage
+      function loadExpenses() {
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('split_expense_calc_v1');
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (Array.isArray(parsed)) expenses = parsed;
+          }
+        } catch (err) {
+          console.error('Failed to load expenses:', err);
+          expenses = [];
+        }
+      }
+
+      function saveExpenses() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(expenses));
+        } catch (err) {
+          console.error('Failed to save expenses:', err);
+        }
+      }
+
+      function normalizeName(name) {
+        return name.trim().replace(/\s+/g, ' ');
+      }
+
+      // Calculate group totals, balances, category stats & settlement plan
+      function calculateSplits() {
+        const total = expenses.reduce((sum, e) => sum + Number(e.amount), 0);
+
+        const peopleMap = new Map();
+        const catMap = new Map();
+
+        expenses.forEach((e) => {
+          const clean = normalizeName(e.name);
+          const key = clean.toLowerCase();
+          if (!peopleMap.has(key)) {
+            peopleMap.set(key, { name: clean, paid: 0 });
+          }
+          peopleMap.get(key).paid += Number(e.amount);
+
+          const catClean = normalizeName(e.description);
+          const catKey = catClean.toLowerCase();
+          if (!catMap.has(catKey)) {
+            catMap.set(catKey, { category: catClean, amount: 0 });
+          }
+          catMap.get(catKey).amount += Number(e.amount);
+        });
+
+        const people = Array.from(peopleMap.values());
+        const categories = Array.from(catMap.values()).sort((a, b) => b.amount - a.amount);
+        const count = people.length;
+        const share = count > 0 ? total / count : 0;
+
+        const balances = people.map((p) => ({
+          name: p.name,
+          paid: p.paid,
+          share: share,
+          net: Math.round((p.paid - share) * 100) / 100,
+        }));
+
+        const debtors = balances
+          .filter((b) => b.net < -0.01)
+          .map((b) => ({ name: b.name, amount: Math.abs(b.net) }))
+          .sort((a, b) => b.amount - a.amount);
+
+        const creditors = balances
+          .filter((b) => b.net > 0.01)
+          .map((b) => ({ name: b.name, amount: b.net }))
+          .sort((a, b) => b.amount - a.amount);
+
+        const settlements = [];
+        let i = 0;
+        let j = 0;
+
+        while (i < debtors.length && j < creditors.length) {
+          const payAmount = Math.min(debtors[i].amount, creditors[j].amount);
+          if (payAmount > 0.01) {
+            settlements.push({
+              from: debtors[i].name,
+              to: creditors[j].name,
+              amount: Math.round(payAmount * 100) / 100,
+            });
+          }
+          debtors[i].amount -= payAmount;
+          creditors[j].amount -= payAmount;
+          if (debtors[i].amount <= 0.01) i++;
+          if (creditors[j].amount <= 0.01) j++;
+        }
+
+        return { total, count, share, balances, settlements, people, categories };
+      }
+
+      // Filter & sort expenses for the Expenses List tab
+      function getFilteredSortedExpenses() {
+        const query = searchInput.value.trim().toLowerCase();
+        const sort = sortSelect.value;
+
+        let filtered = expenses.filter((e) => {
+          if (!query) return true;
+          return (
+            e.name.toLowerCase().includes(query) ||
+            e.description.toLowerCase().includes(query) ||
+            e.date.toLowerCase().includes(query) ||
+            formatDate(e.date).toLowerCase().includes(query)
+          );
+        });
+
+        filtered.sort((a, b) => {
+          if (sort === 'oldest') {
+            return a.date > b.date ? 1 : a.date < b.date ? -1 : a.id - b.id;
+          }
+          if (sort === 'highest') {
+            return b.amount - a.amount;
+          }
+          if (sort === 'lowest') {
+            return a.amount - b.amount;
+          }
+          // Default newest
+          return b.date > a.date ? 1 : b.date < a.date ? -1 : b.id - a.id;
+        });
+
+        return filtered;
+      }
+
+      // Render All Tabs
+      function render() {
+        const { total, count, share, balances, settlements, people, categories } = calculateSplits();
+
+        // Update Currency Labels
+        currencySelect.value = currency;
+        formCurrencySymbol.textContent = currency;
+        inputCurrencyPrefix.textContent = currency;
+        thCurrencySymbol.textContent = currency;
+
+        // Update Tab Badges
+        tabExpenseBadge.textContent = expenses.length;
+        if (settlements.length > 0) {
+          tabSettlementBadge.textContent = settlements.length;
+          tabSettlementBadge.classList.remove('hidden');
+        } else {
+          tabSettlementBadge.classList.add('hidden');
+        }
+
+        // --- TAB 1: OVERVIEW ---
+        ovTotalExpenses.textContent = formatMoney(total);
+        ovExpenseCount.textContent = `${expenses.length} ${expenses.length === 1 ? 'entry' : 'entries'} recorded`;
+        ovParticipants.textContent = count;
+        ovParticipantNames.textContent =
+          count > 0 ? people.map((p) => p.name).join(', ') : 'No participants yet';
+        ovSharePerPerson.textContent = formatMoney(share);
+
+        // Category Breakdown Bars
+        if (categories.length === 0) {
+          categoryBreakdown.innerHTML = `
+            <p class="text-xs text-slate-400 text-center py-6">No expenses added yet. Add your first expense to see category percentages.</p>
+          `;
+        } else {
+          const barColors = ['bg-indigo-600', 'bg-emerald-500', 'bg-amber-500', 'bg-violet-500', 'bg-rose-500', 'bg-sky-500'];
+          categoryBreakdown.innerHTML = categories
+            .map((cat, idx) => {
+              const pct = total > 0 ? (cat.amount / total) * 100 : 0;
+              const color = barColors[idx % barColors.length];
+              return `
+                <div>
+                  <div class="flex items-center justify-between text-xs font-semibold mb-1.5">
+                    <span class="text-slate-700">${escapeHtml(cat.category)}</span>
+                    <span class="text-slate-900">${formatMoney(cat.amount)} <span class="text-slate-400 font-medium">(${pct.toFixed(1)}%)</span></span>
+                  </div>
+                  <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div class="h-full ${color} rounded-full transition-all duration-500" style="width: ${pct.toFixed(1)}%"></div>
+                  </div>
+                </div>
+              `;
+            })
+            .join('');
+        }
+
+        // Recent Activity (Top 5)
+        if (expenses.length === 0) {
+          recentActivityList.innerHTML = `
+            <p class="text-xs text-slate-400 text-center py-8">No recent activity yet.</p>
+          `;
+        } else {
+          const recent = [...expenses]
+            .sort((a, b) => (b.date > a.date ? 1 : b.date < a.date ? -1 : b.id - a.id))
+            .slice(0, 5);
+          recentActivityList.innerHTML = recent
+            .map(
+              (item) => `
+                <div class="px-6 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/70 transition">
+                  <div class="min-w-0">
+                    <p class="text-sm font-semibold text-slate-800 truncate">${escapeHtml(item.description)}</p>
+                    <p class="text-xs text-slate-500">
+                      Paid by <span class="font-semibold text-indigo-600">${escapeHtml(item.name)}</span> · ${formatDate(item.date)}
+                    </p>
+                  </div>
+                  <span class="text-sm font-bold text-slate-900 whitespace-nowrap">${formatMoney(item.amount)}</span>
+                </div>
+              `
+            )
+            .join('');
+        }
+
+        // --- TAB 2: ADD EXPENSE (Quick-select chips) ---
+        participantDatalist.innerHTML = people
+          .map((p) => `<option value="${escapeHtml(p.name)}"></option>`)
+          .join('');
+
+        quickNameChips.innerHTML = people
+          .slice(0, 10)
+          .map(
+            (p) => `
+              <button
+                type="button"
+                data-name="${escapeHtml(p.name)}"
+                class="quick-name-btn text-xs font-medium px-3 py-1.5 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-700 transition"
+              >
+                ${escapeHtml(p.name)}
+              </button>
+            `
+          )
+          .join('');
+
+        // --- TAB 3: EXPENSES LIST ---
+        clearAllBtn.disabled = expenses.length === 0;
+        const filteredExpenses = getFilteredSortedExpenses();
+
+        if (filteredExpenses.length === 0) {
+          const emptyMsg =
+            expenses.length === 0
+              ? 'No expenses recorded yet. Switch to "Add Expense" to record your first bill!'
+              : 'No expenses match your search filter.';
+          expenseTableBody.innerHTML = `
+            <tr>
+              <td colspan="5" class="py-10 px-6 text-center text-slate-400 text-sm">${emptyMsg}</td>
+            </tr>
+          `;
+          expenseMobileCards.innerHTML = `
+            <div class="py-10 px-6 text-center text-slate-400 text-sm">${emptyMsg}</div>
+          `;
+        } else {
+          expenseTableBody.innerHTML = filteredExpenses
+            .map(
+              (item) => `
+                <tr class="hover:bg-slate-50/80 transition">
+                  <td class="py-3.5 px-6 text-slate-500 whitespace-nowrap text-xs font-medium">${formatDate(item.date)}</td>
+                  <td class="py-3.5 px-6 whitespace-nowrap">
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700">
+                      ${escapeHtml(item.name)}
+                    </span>
+                  </td>
+                  <td class="py-3.5 px-6 text-slate-700 font-medium">${escapeHtml(item.description)}</td>
+                  <td class="py-3.5 px-6 text-right font-bold text-slate-900 whitespace-nowrap">${formatMoney(item.amount)}</td>
+                  <td class="py-3.5 px-4 text-center no-print">
+                    <button
+                      type="button"
+                      data-delete-id="${item.id}"
+                      class="delete-btn p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition"
+                      title="Delete entry"
+                    >
+                      <svg class="w-4 h-4 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                      </svg>
+                    </button>
+                  </td>
+                </tr>
+              `
+            )
+            .join('');
+
+          expenseMobileCards.innerHTML = filteredExpenses
+            .map(
+              (item) => `
+                <div class="p-4 flex items-center justify-between gap-3">
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                      <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">${escapeHtml(item.name)}</span>
+                      <span class="text-[11px] text-slate-400">${formatDate(item.date)}</span>
+                    </div>
+                    <p class="text-sm font-semibold text-slate-800 mt-1 truncate">${escapeHtml(item.description)}</p>
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <span class="text-sm font-extrabold text-slate-900">${formatMoney(item.amount)}</span>
+                    <button
+                      type="button"
+                      data-delete-id="${item.id}"
+                      class="delete-btn p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition"
+                      title="Delete entry"
+                    >
+                      <svg class="w-4 h-4 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+              `
+            )
+            .join('');
+        }
+
+        // --- TAB 4: BALANCES ---
+        balTotalExpenses.textContent = formatMoney(total);
+        balParticipants.textContent = count;
+        balSharePerPerson.textContent = formatMoney(share);
+
+        if (balances.length === 0) {
+          balancesTableBody.innerHTML = `
+            <tr>
+              <td colspan="5" class="py-10 px-6 text-center text-slate-400 text-sm">
+                Add expenses to see each participant's total paid, fair share, and net balance.
+              </td>
+            </tr>
+          `;
+        } else {
+          balancesTableBody.innerHTML = balances
+            .sort((a, b) => b.net - a.net)
+            .map((b) => {
+              const isCreditor = b.net > 0.01;
+              const isDebtor = b.net < -0.01;
+              const statusBadge = isCreditor
+                ? `<span class="inline-flex px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">Gets Back</span>`
+                : isDebtor
+                ? `<span class="inline-flex px-2.5 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-700">Owes</span>`
+                : `<span class="inline-flex px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600">Settled</span>`;
+
+              const netColor = isCreditor
+                ? 'text-emerald-600'
+                : isDebtor
+                ? 'text-rose-600'
+                : 'text-slate-600';
+
+              const netPrefix = isCreditor ? '+' : '';
+
+              return `
+                <tr class="hover:bg-slate-50/80 transition">
+                  <td class="py-3.5 px-6 font-bold text-slate-900 whitespace-nowrap">${escapeHtml(b.name)}</td>
+                  <td class="py-3.5 px-6 text-right font-medium text-slate-700 whitespace-nowrap">${formatMoney(b.paid)}</td>
+                  <td class="py-3.5 px-6 text-right text-slate-500 whitespace-nowrap">${formatMoney(b.share)}</td>
+                  <td class="py-3.5 px-6 text-right font-extrabold ${netColor} whitespace-nowrap">${netPrefix}${formatMoney(b.net)}</td>
+                  <td class="py-3.5 px-6 text-center whitespace-nowrap">${statusBadge}</td>
+                </tr>
+              `;
+            })
+            .join('');
+        }
+
+        // --- TAB 5: WHO OWES WHOM ---
+        if (expenses.length === 0) {
+          settlementList.innerHTML = `
+            <div class="text-center py-8 text-slate-400">
+              <p class="text-sm font-medium">No expenses recorded yet.</p>
+              <p class="text-xs mt-1">Once you add expenses, the simplified settlement plan will appear here.</p>
+            </div>
+          `;
+        } else if (settlements.length === 0) {
+          settlementList.innerHTML = `
+            <div class="flex items-center gap-3 p-5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800">
+              <div class="w-9 h-9 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0 font-bold">✓</div>
+              <div>
+                <p class="text-sm font-bold">All Settled Up!</p>
+                <p class="text-xs text-emerald-700">Everyone has paid their exact equal share. Zero transfers required.</p>
+              </div>
+            </div>
+          `;
+        } else {
+          settlementList.innerHTML = `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              ${settlements
+                .map(
+                  (s) => `
+                    <div class="flex items-center justify-between gap-3 p-4 rounded-xl bg-indigo-50/70 border border-indigo-100">
+                      <div class="flex items-center gap-2 text-sm flex-wrap">
+                        <span class="font-bold text-rose-600 bg-white px-2.5 py-1 rounded-lg border border-rose-100 shadow-sm">
+                          ${escapeHtml(s.from)}
+                        </span>
+                        <span class="text-slate-500 text-xs font-medium flex items-center gap-1">
+                          pays
+                          <svg class="w-3.5 h-3.5 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" />
+                          </svg>
+                        </span>
+                        <span class="font-bold text-emerald-700 bg-white px-2.5 py-1 rounded-lg border border-emerald-100 shadow-sm">
+                          ${escapeHtml(s.to)}
+                        </span>
+                      </div>
+                      <span class="text-base font-extrabold text-indigo-700 whitespace-nowrap">${formatMoney(s.amount)}</span>
+                    </div>
+                  `
+                )
+                .join('')}
+            </div>
+          `;
+        }
+      }
+
+      // Clear inline validation errors
+      function clearValidationErrors() {
+        [errName, errDate, errDesc, errAmount].forEach((el) => el?.classList.add('hidden'));
+        [nameInput, dateInput, descInput, amountInput].forEach((el) =>
+          el?.classList.remove('border-rose-400', 'ring-2', 'ring-rose-200')
+        );
+      }
+
+      // Event Listeners: Tab Navigation
+      tabBtns.forEach((btn) => {
+        btn?.addEventListener('click', () => switchTab(btn.getAttribute('data-tab')));
+      });
+
+      document.body?.addEventListener('click', (e) => {
+        const gotoBtn = e.target.closest('[data-goto-tab]');
+        if (gotoBtn) {
+          switchTab(gotoBtn.getAttribute('data-goto-tab'));
+        }
+      });
+
+      // Event Listener: Add Expense Form with Inline Validation
+      form?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        clearValidationErrors();
+
+        const name = normalizeName(nameInput.value);
+        const date = dateInput.value;
+        const description = descInput.value.trim();
+        const amount = parseFloat(amountInput.value);
+
+        let hasError = false;
+        if (!name) {
+          errName.classList.remove('hidden');
+          nameInput.classList.add('border-rose-400', 'ring-2', 'ring-rose-200');
+          hasError = true;
+        }
+        if (!date) {
+          errDate.classList.remove('hidden');
+          dateInput.classList.add('border-rose-400', 'ring-2', 'ring-rose-200');
+          hasError = true;
+        }
+        if (!description) {
+          errDesc.classList.remove('hidden');
+          descInput.classList.add('border-rose-400', 'ring-2', 'ring-rose-200');
+          hasError = true;
+        }
+        if (isNaN(amount) || amount <= 0) {
+          errAmount.classList.remove('hidden');
+          amountInput.classList.add('border-rose-400', 'ring-2', 'ring-rose-200');
+          hasError = true;
+        }
+
+        if (hasError) return;
+
+        expenses.push({
+          id: Date.now() + Math.floor(Math.random() * 1000),
+          name,
+          date,
+          description,
+          amount: Math.round(amount * 100) / 100,
+        });
+
+        saveExpenses();
+        render();
+
+        descInput.value = '';
+        amountInput.value = '';
+        nameInput?.focus();
+        showToast(`Added ${formatMoney(amount)} paid by ${name}`);
+      });
+
+      resetFormBtn?.addEventListener('click', () => {
+        form?.reset();
+        if (dateInput) dateInput.value = getTodayISO();
+        clearValidationErrors();
+      });
+
+      // Quick-select Name Chips
+      quickNameChips?.addEventListener('click', (e) => {
+        const btn = e.target.closest('.quick-name-btn');
+        if (!btn) return;
+        nameInput.value = btn.getAttribute('data-name');
+        errName.classList.add('hidden');
+        nameInput.classList.remove('border-rose-400', 'ring-2', 'ring-rose-200');
+        descInput.focus();
+      });
+
+      // Quick-select Category Chips
+      quickCategoryChips?.addEventListener('click', (e) => {
+        const btn = e.target.closest('.quick-cat-btn');
+        if (!btn) return;
+        descInput.value = btn.getAttribute('data-category');
+        errDesc.classList.add('hidden');
+        descInput.classList.remove('border-rose-400', 'ring-2', 'ring-rose-200');
+        amountInput.focus();
+      });
+
+      // Search & Sort Listeners
+      searchInput?.addEventListener('input', render);
+      sortSelect?.addEventListener('change', render);
+
+      // Delete Entry Listener (handles both desktop table & mobile cards)
+      document.getElementById('tab-expenses')?.addEventListener('click', (e) => {
+        const btn = e.target.closest('.delete-btn');
+        if (!btn) return;
+        const id = Number(btn.getAttribute('data-delete-id'));
+        expenses = expenses.filter((item) => item.id !== id);
+        saveExpenses();
+        render();
+        showToast('Expense removed', 'info');
+      });
+
+      // Currency Change Listener
+      currencySelect?.addEventListener('change', (e) => {
+        currency = e.target.value;
+        localStorage.setItem(CURRENCY_KEY, currency);
+        render();
+        showToast(`Currency switched to ${currency}`, 'info');
+      });
+
+      // Sample Data Loader
+      loadSampleHeaderBtn?.addEventListener('click', () => {
+        const today = getTodayISO();
+        expenses = [
+          { id: 1, name: 'Rahul', date: today, description: 'Food', amount: 1500 },
+          { id: 2, name: 'Priya', date: today, description: 'Shopping', amount: 600 },
+          { id: 3, name: 'Amit', date: today, description: 'Travel', amount: 300 },
+          { id: 4, name: 'Sneha', date: today, description: 'Stay', amount: 1200 },
+        ];
+        saveExpenses();
+        render();
+        showToast('Sample data loaded across all tabs!', 'success');
+      });
+
+      // Clear All Modal
+      clearAllBtn?.addEventListener('click', () => {
+        if (expenses.length === 0) return;
+        confirmModal.classList.remove('hidden');
+        confirmModal.classList.add('flex');
+      });
+
+      cancelClearBtn?.addEventListener('click', () => {
+        confirmModal.classList.add('hidden');
+        confirmModal.classList.remove('flex');
+      });
+
+      confirmClearBtn?.addEventListener('click', () => {
+        expenses = [];
+        saveExpenses();
+        render();
+        confirmModal.classList.add('hidden');
+        confirmModal.classList.remove('flex');
+        showToast('All expenses cleared', 'info');
+      });
+
+      // Export CSV
+      exportCsvBtn?.addEventListener('click', () => {
+        if (expenses.length === 0) {
+          showToast('No expenses to export.', 'error');
+          return;
+        }
+        const { total, share, balances, settlements } = calculateSplits();
+        const rows = [['Date', 'Person Name (Who Paid)', 'Description / Category', `Amount (${currency})`]];
+
+        expenses.forEach((e) => {
+          rows.push([
+            e.date,
+            `"${e.name.replace(/"/g, '""')}"`,
+            `"${e.description.replace(/"/g, '""')}"`,
+            e.amount.toFixed(2),
+          ]);
+        });
+
+        rows.push([]);
+        rows.push(['Summary', '', '', '']);
+        rows.push(['Total Expenses', '', '', total.toFixed(2)]);
+        rows.push(['Equal Share Per Person', '', '', share.toFixed(2)]);
+        rows.push([]);
+        rows.push(['Person Name', 'Total Paid', 'Fair Share', 'Net Balance']);
+        balances.forEach((b) => {
+          rows.push([
+            `"${b.name.replace(/"/g, '""')}"`,
+            b.paid.toFixed(2),
+            b.share.toFixed(2),
+            b.net.toFixed(2),
+          ]);
+        });
+
+        rows.push([]);
+        rows.push(['Who Owes Whom', 'Pays To', 'Amount', '']);
+        settlements.forEach((s) => {
+          rows.push([
+            `"${s.from.replace(/"/g, '""')}"`,
+            `"${s.to.replace(/"/g, '""')}"`,
+            s.amount.toFixed(2),
+            '',
+          ]);
+        });
+
+        const csvContent = 'data:text/csv;charset=utf-8,' + rows.map((r) => r.join(',')).join('\n');
+        const link = document.createElement('a');
+        link.setAttribute('href', encodeURI(csvContent));
+        link.setAttribute('download', `split_expenses_${getTodayISO()}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        showToast('CSV exported successfully!');
+      });
+
+      // Print Report
+      printBtn?.addEventListener('click', () => {
+        window.print();
+      });
+
+      // Initialize App
+      if (dateInput) dateInput.value = getTodayISO();
+      loadExpenses();
+      render();
+      switchTab('overview');
+      };
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initApp);
+      } else {
+        initApp();
+      }
+    })();
+  </script>
+</body>
+</html>
